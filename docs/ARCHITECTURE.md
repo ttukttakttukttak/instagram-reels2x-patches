@@ -9,13 +9,13 @@
 ## 1. 오버레이 빌드 파이프라인
 
 ```mermaid
-flowchart LR
-    UP["crimera/piko v3.13.0\n(shallow clone)"] --> OV["scripts/apply_overlay.py\n(파일 복사 + 앵커 기반 수정)"]
-    SRC["overlay/\nReelsSpeed.java\nLockReels2xSpeedPatch.kt\n단위 테스트 2종"] --> OV
-    OV --> TEST[":patches:test\n:extensions:instagram:testDebugUnitTest\ncheckStringResources"]
-    TEST --> BUILD[":patches:buildAndroid\n(animalsnifferMain 포함)"]
-    BUILD --> LINT[":patches:checkExtensionDescriptors"]
-    LINT --> MPP["dist/instagram-reels2x-allinone-3.13.0.mpp\n+ SHA256SUMS.txt"]
+flowchart TD
+    UP["crimera/piko v3.13.0<br/>shallow clone"] --> OV["apply_overlay.py<br/>파일 복사 + 앵커 수정"]
+    SRC["overlay/<br/>ReelsSpeed.java<br/>LockReels2xSpeedPatch.kt<br/>단위 테스트 2종"] --> OV
+    OV --> TEST["테스트 · 문자열 검사<br/>patches / instagram<br/>checkStringResources"]
+    TEST --> BUILD["buildAndroid<br/>animalsnifferMain 포함"]
+    BUILD --> LINT["checkExtensionDescriptors<br/>report-only"]
+    LINT --> MPP["instagram-reels2x<br/>-allinone-3.13.0.mpp<br/>+ SHA256SUMS.txt"]
 ```
 
 * `scripts/apply_overlay.py`는 모든 앵커(삽입 위치)의 **정확한 1회 일치**를 검사합니다. 업스트림 리팩터링으로 코드가 바뀌면 조용히 패치가 누락되지 않고 즉시 오류로 실패합니다.
@@ -28,30 +28,30 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    subgraph Target["Instagram 바이트코드 (smali)"]
-        SET["ClipsVideoPlayerController\n.setPlaybackSpeed(Function1, float)"]
-        RES["ClipsVideoPlayerController\n.maybeResumePlayer(...)"]
-        PREP["ClipsVideoPlayer\n.prepareVideo(...)"]
-        PAUSE["ClipsVideoPlayer\n.pause(String)"]
+    subgraph Target["Instagram 바이트코드"]
+        SET["VideoPlayerController<br/>setPlaybackSpeed()"]
+        RES["VideoPlayerController<br/>maybeResumePlayer()"]
+        PREP["ClipsVideoPlayer<br/>prepareVideo()"]
+        PAUSE["ClipsVideoPlayer<br/>pause(String)"]
     end
 
-    subgraph Ext["확장 클래스 (ReelsSpeed.java)"]
-        OVS["overrideSpeed(float) -> float"]
+    subgraph Ext["ReelsSpeed.java"]
+        OVS["overrideSpeed(float)"]
         ITEM["onItem(Object)"]
         ONR["onResume(Object)"]
         ONP["onPrepared(Object)"]
-        ONPA["onPlayerPause(Object, String)"]
-        STUB["setPlayerSpeed(Object, float)\n(패치 시 본문 채움)"]
+        ONPA["onPlayerPause()"]
+        STUB["setPlayerSpeed()<br/>패치 시 본문 주입"]
     end
 
-    SET -- "진입 시 속도 교체" --> OVS
-    RES -- "진입 시 릴스 아이템 저장" --> ITEM
-    RES -- "player.resume() 직전" --> ONR
-    PREP -- "return true 직전" --> ONP
-    PAUSE -- "진입 시 reason 검사" --> ONPA
+    SET -- "속도 교체" --> OVS
+    RES -- "아이템 저장" --> ITEM
+    RES -- "resume 직전" --> ONR
+    PREP -- "return 직전" --> ONP
+    PAUSE -- "reason 검사" --> ONPA
     ONR --> STUB
     ONP --> STUB
-    STUB -- "check-cast / field walk -> setSpeed(F)V" --> Target
+    STUB -- "setSpeed(float)" --> Target
 ```
 
 ### 주요 설계 포인트
@@ -66,14 +66,14 @@ flowchart TD
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Speed2x: 기본값 (lock_reels_2x_speed = true)
-    Speed2x --> Manual1x: 가장자리 길게 누름\noverrideSpeed(>=1.99f)\n400ms 디바운스 + 1x 토스트
-    Manual1x --> Speed2x: 다시 길게 누름\noverrideSpeed(>=1.99f)\n400ms 디바운스 + 2x 토스트
-    Manual1x --> Manual1x: 손가락 뗌(<=1.01f)\n같은 릴스 일시정지/재개\n다른 플레이어 사전 준비
-    Manual1x --> Speed2x: 다음 릴스로 스크롤\n(item 변경 / player 변경 /\npause("out_of_playback_range"))
-    Speed2x --> Disabled: 설정 스위치 OFF
-    Manual1x --> Disabled: 설정 스위치 OFF
-    Disabled --> Speed2x: 설정 스위치 ON\n(즉시 2.0x 적용)
+    [*] --> Speed2x: 기본 2배속
+    Speed2x --> Manual1x: 길게 누름 토글
+    Manual1x --> Speed2x: 다시 길게 누름
+    Manual1x --> Manual1x: 일시정지/재개/사전로드
+    Manual1x --> Speed2x: 다음 릴스 스크롤
+    Speed2x --> Disabled: 설정 OFF
+    Manual1x --> Disabled: 설정 OFF
+    Disabled --> Speed2x: 설정 ON
 ```
 
 | 훅/콜백 | 역할 |
@@ -92,21 +92,21 @@ stateDiagram-v2
 ```mermaid
 flowchart TD
     subgraph CI["ci.yml (검증)"]
-        C1["push / pull_request (main)\n문서·메타파일 변경은 paths-ignore"]
-        C2["bash -n + python3 -m py_compile"]
-        C3["Java 21 + Gradle cache + Android SDK 36/37"]
-        C4["build-allinone.sh v3.13.0\n(오버레이 + 테스트 + 린터 + .mpp 빌드)"]
+        C1["push / PR (main)<br/>문서 paths-ignore"]
+        C2["bash -n · py_compile"]
+        C3["Java 21 · Gradle · SDK"]
+        C4["build-allinone.sh<br/>테스트 · 린트 · 빌드"]
         C1 --> C2 --> C3 --> C4
     end
 
-    subgraph REL["release-allinone.yml (빌드 및 릴리스)"]
-        R1["workflow_dispatch\n또는 v* 태그 푸시"]
-        R2["태그 해석\n(-r<N> 접미사 제거해 piko_tag 매핑)"]
-        R3["Java 21 + Gradle cache + Android SDK 36/37"]
-        R4["build-allinone.sh 실행\n(GITHUB_TOKEN으로 GitHub Packages 읽기)"]
-        R5["SHA-256 계산 + upload-artifact@v7"]
-        R6["softprops/action-gh-release@v3\n(.mpp + SHA256SUMS.txt 릴리스)"]
-        R7["patches-bundle.json 갱신 및\n[skip ci] 커밋·푸시"]
+    subgraph REL["release-allinone.yml"]
+        R1["수동 실행 / v* 태그"]
+        R2["태그 해석<br/>-rN 접미사 분리"]
+        R3["Java 21 · Gradle · SDK"]
+        R4["build-allinone.sh<br/>GITHUB_TOKEN 사용"]
+        R5["SHA-256 · Artifact"]
+        R6["GitHub Release 발행"]
+        R7["patches-bundle.json<br/>자동 갱신 [skip ci]"]
         R1 --> R2 --> R3 --> R4 --> R5 --> R6 --> R7
     end
 ```
