@@ -12,19 +12,18 @@
 ---
 config:
   flowchart:
-    htmlLabels: false
     padding: 20
   themeVariables:
     fontFamily: "'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif"
-    fontSize: "13px"
+    fontSize: "12px"
 ---
 flowchart TD
-    UP["crimera/piko v3.13.0<br/>shallow clone"] --> OV["apply_overlay.py<br/>파일 복사 + 앵커 수정"]
-    SRC["overlay/<br/>ReelsSpeed.java<br/>LockReels2xSpeedPatch.kt<br/>단위 테스트 2종"] --> OV
-    OV --> TEST["테스트 · 문자열 검사<br/>patches / instagram<br/>checkStringResources"]
-    TEST --> BUILD["buildAndroid<br/>animalsnifferMain 포함"]
-    BUILD --> LINT["checkExtensionDescriptors<br/>report-only"]
-    LINT --> MPP["instagram-reels2x<br/>-allinone-3.13.0.mpp<br/>+ SHA256SUMS.txt"]
+    UP["&nbsp;&nbsp;crimera/piko v3.13.0&nbsp;&nbsp;<br/>&nbsp;&nbsp;shallow clone&nbsp;&nbsp;"] --> OV["&nbsp;&nbsp;apply_overlay.py&nbsp;&nbsp;<br/>&nbsp;&nbsp;복사 + 앵커 수정&nbsp;&nbsp;"]
+    SRC["&nbsp;&nbsp;overlay/&nbsp;&nbsp;<br/>&nbsp;&nbsp;ReelsSpeed.java&nbsp;&nbsp;<br/>&nbsp;&nbsp;LockReels2xPatch&nbsp;&nbsp;<br/>&nbsp;&nbsp;단위 테스트 2종&nbsp;&nbsp;"] --> OV
+    OV --> TEST["&nbsp;&nbsp;테스트 · 문자열 검사&nbsp;&nbsp;<br/>&nbsp;&nbsp;patches / instagram&nbsp;&nbsp;<br/>&nbsp;&nbsp;checkStrings&nbsp;&nbsp;"]
+    TEST --> BUILD["&nbsp;&nbsp;buildAndroid&nbsp;&nbsp;<br/>&nbsp;&nbsp;animalsnifferMain&nbsp;&nbsp;"]
+    BUILD --> LINT["&nbsp;&nbsp;디스크립터 검사&nbsp;&nbsp;<br/>&nbsp;&nbsp;report-only&nbsp;&nbsp;"]
+    LINT --> MPP["&nbsp;&nbsp;instagram-reels2x&nbsp;&nbsp;<br/>&nbsp;&nbsp;allinone-3.13.0.mpp&nbsp;&nbsp;<br/>&nbsp;&nbsp;+ SHA256SUMS.txt&nbsp;&nbsp;"]
 ```
 
 * `scripts/apply_overlay.py`는 모든 앵커(삽입 위치)의 **정확한 1회 일치**를 검사합니다. 업스트림 리팩터링으로 코드가 바뀌면 조용히 패치가 누락되지 않고 즉시 오류로 실패합니다.
@@ -39,27 +38,26 @@ flowchart TD
 ---
 config:
   flowchart:
-    htmlLabels: false
     padding: 20
   themeVariables:
     fontFamily: "'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif"
-    fontSize: "13px"
+    fontSize: "12px"
 ---
 flowchart TD
-    subgraph Target["Instagram 바이트코드"]
-        SET["VideoPlayerController<br/>setPlaybackSpeed()"]
-        RES["VideoPlayerController<br/>maybeResumePlayer()"]
-        PREP["ClipsVideoPlayer<br/>prepareVideo()"]
-        PAUSE["ClipsVideoPlayer<br/>pause(String)"]
+    subgraph Target["&nbsp;&nbsp;Instagram 바이트코드&nbsp;&nbsp;"]
+        SET["&nbsp;&nbsp;PlayerController&nbsp;&nbsp;<br/>&nbsp;&nbsp;setPlaybackSpeed()&nbsp;&nbsp;"]
+        RES["&nbsp;&nbsp;PlayerController&nbsp;&nbsp;<br/>&nbsp;&nbsp;maybeResumePlayer()&nbsp;&nbsp;"]
+        PREP["&nbsp;&nbsp;ClipsVideoPlayer&nbsp;&nbsp;<br/>&nbsp;&nbsp;prepareVideo()&nbsp;&nbsp;"]
+        PAUSE["&nbsp;&nbsp;ClipsVideoPlayer&nbsp;&nbsp;<br/>&nbsp;&nbsp;pause(String)&nbsp;&nbsp;"]
     end
 
-    subgraph Ext["ReelsSpeed.java"]
-        OVS["overrideSpeed(float)"]
-        ITEM["onItem(Object)"]
-        ONR["onResume(Object)"]
-        ONP["onPrepared(Object)"]
-        ONPA["onPlayerPause()"]
-        STUB["setPlayerSpeed()<br/>패치 시 본문 주입"]
+    subgraph Ext["&nbsp;&nbsp;ReelsSpeed.java&nbsp;&nbsp;"]
+        OVS["&nbsp;&nbsp;overrideSpeed(F)&nbsp;&nbsp;"]
+        ITEM["&nbsp;&nbsp;onItem(Object)&nbsp;&nbsp;"]
+        ONR["&nbsp;&nbsp;onResume(Object)&nbsp;&nbsp;"]
+        ONP["&nbsp;&nbsp;onPrepared(Object)&nbsp;&nbsp;"]
+        ONPA["&nbsp;&nbsp;onPlayerPause()&nbsp;&nbsp;"]
+        STUB["&nbsp;&nbsp;setPlayerSpeed()&nbsp;&nbsp;<br/>&nbsp;&nbsp;패치 시 본문 주입&nbsp;&nbsp;"]
     end
 
     SET -- "속도 교체" --> OVS
@@ -69,7 +67,7 @@ flowchart TD
     PAUSE -- "reason 검사" --> ONPA
     ONR --> STUB
     ONP --> STUB
-    STUB -- "setSpeed(float)" --> Target
+    STUB -- "setSpeed(F)" --> Target
 ```
 
 ### 주요 설계 포인트
@@ -87,7 +85,7 @@ flowchart TD
 config:
   themeVariables:
     fontFamily: "'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif"
-    fontSize: "13px"
+    fontSize: "12px"
 ---
 stateDiagram-v2
     [*] --> Speed2x: 기본 2배속
@@ -117,29 +115,28 @@ stateDiagram-v2
 ---
 config:
   flowchart:
-    htmlLabels: false
     padding: 20
   themeVariables:
     fontFamily: "'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif"
-    fontSize: "13px"
+    fontSize: "12px"
 ---
 flowchart TD
-    subgraph CI["ci.yml (검증)"]
-        C1["push / PR (main)<br/>문서 paths-ignore"]
-        C2["bash -n · py_compile"]
-        C3["Java 21 · Gradle · SDK"]
-        C4["build-allinone.sh<br/>테스트 · 린트 · 빌드"]
+    subgraph CI["&nbsp;&nbsp;ci.yml (검증)&nbsp;&nbsp;"]
+        C1["&nbsp;&nbsp;push / PR (main)&nbsp;&nbsp;<br/>&nbsp;&nbsp;문서 paths-ignore&nbsp;&nbsp;"]
+        C2["&nbsp;&nbsp;bash -n / py_compile&nbsp;&nbsp;"]
+        C3["&nbsp;&nbsp;Java 21 / Gradle&nbsp;&nbsp;<br/>&nbsp;&nbsp;Android SDK 36·37&nbsp;&nbsp;"]
+        C4["&nbsp;&nbsp;build-allinone.sh&nbsp;&nbsp;<br/>&nbsp;&nbsp;테스트 · 린트 · 빌드&nbsp;&nbsp;"]
         C1 --> C2 --> C3 --> C4
     end
 
-    subgraph REL["release-allinone.yml"]
-        R1["수동 실행 / v* 태그"]
-        R2["태그 해석<br/>-rN 접미사 분리"]
-        R3["Java 21 · Gradle · SDK"]
-        R4["build-allinone.sh<br/>GITHUB_TOKEN 사용"]
-        R5["SHA-256 · Artifact"]
-        R6["GitHub Release 발행"]
-        R7["patches-bundle.json<br/>자동 갱신 [skip ci]"]
+    subgraph REL["&nbsp;&nbsp;release-allinone.yml&nbsp;&nbsp;"]
+        R1["&nbsp;&nbsp;수동 실행 / v* 태그&nbsp;&nbsp;"]
+        R2["&nbsp;&nbsp;태그 해석&nbsp;&nbsp;<br/>&nbsp;&nbsp;-rN 접미사 분리&nbsp;&nbsp;"]
+        R3["&nbsp;&nbsp;Java 21 / Gradle&nbsp;&nbsp;<br/>&nbsp;&nbsp;Android SDK 36·37&nbsp;&nbsp;"]
+        R4["&nbsp;&nbsp;build-allinone.sh&nbsp;&nbsp;<br/>&nbsp;&nbsp;토큰 + mavenLocal&nbsp;&nbsp;"]
+        R5["&nbsp;&nbsp;SHA-256 · Artifact&nbsp;&nbsp;"]
+        R6["&nbsp;&nbsp;GitHub Release 발행&nbsp;&nbsp;"]
+        R7["&nbsp;&nbsp;patches-bundle.json&nbsp;&nbsp;<br/>&nbsp;&nbsp;자동 갱신 [skip ci]&nbsp;&nbsp;"]
         R1 --> R2 --> R3 --> R4 --> R5 --> R6 --> R7
     end
 ```
