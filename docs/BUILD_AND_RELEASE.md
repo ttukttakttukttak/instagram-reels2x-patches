@@ -41,7 +41,7 @@ GitHub 저장소에서 아래 경로로 이동해 쓰기 권한을 활성화합�
 
 * Settings → Actions → General → Workflow permissions → `Read and write permissions` 선택 후 저장
 
-워크플로 YAML에는 `packages: read`가 이미 선언되어 있어 GitHub Packages(`crimera/piko-patches-library`, `crimera/morphe-bytecode`) 접근에 별도 PAT가 필요하지 않습니다. *(선택 사항)* `.mpp` 서명이 필요하면 Repository Secrets에 `MORPHE_SIGNING_KEY`를 추가하세요.
+워크플로 YAML에는 `packages: read`가 선언되어 있어 `MorpheApp/registry`(`app.morphe:*`)는 GitHub Packages에서 직접 내려받으며, 타 소유자 토큰으로 접근 시 404가 반환되는 `crimera/morphe-bytecode`·`crimera/piko-patches-library`는 빌드 스크립트가 공개 태그를 클론해 `mavenLocal()`로 자동 빌드합니다. *(선택 사항)* `.mpp` 서명이 필요하면 Repository Secrets에 `MORPHE_SIGNING_KEY`를 추가하세요.
 
 ### 3. 릴리스 실행
 
@@ -91,7 +91,7 @@ git push origin v3.13.0
 ```
 
 * 산출물: `dist/instagram-reels2x-allinone-<version>.mpp`, `dist/SHA256SUMS.txt`
-* `GITHUB_TOKEN`(또는 `GPR_KEY`)이 없으면 자동으로 `mavenLocal()` 폴백 모드가 동작하며, `~/.m2`에 `piko-patches-library:<ver>`가 없을 경우 업스트림 태그를 클론해 로컬 버전에 맞춰 자동 퍼블리시한 뒤 정리합니다.
+* `crimera/morphe-bytecode`·`crimera/piko-patches-library`는 CI와 로컬 모두 `~/.m2`에 없으면 공개 태그를 클론해 `mavenLocal()`에 자동 퍼블리시한 뒤 정리합니다. (`GITHUB_TOKEN`/`GPR_KEY`가 없으면 `app.morphe:*`도 로컬 `~/.m2` 버전으로 자동 정렬합니다.)
 
 ### 로컬 검증 산출물 (`v3.13.0`)
 

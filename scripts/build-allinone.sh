@@ -32,28 +32,156 @@ if [[ -f "$ROOT_DIR/local.properties" ]]; then
   cp -f "$ROOT_DIR/local.properties" "$PIKO_DIR/local.properties"
 fi
 
-# 2. If no GitHub Packages credentials are available, publish piko-patches-library locally
-#    and switch upstream dependencyResolutionManagement to mavenLocal().
-if [[ -z "${GITHUB_TOKEN:-}" && -z "${GPR_KEY:-}" ]]; then
-  echo "==> No GITHUB_TOKEN/GPR_KEY detected; using local mavenLocal() fallback..."
-  PIKO_LIB_VER="$(sed -nE 's/^[[:space:]]*piko-library[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$PIKO_DIR/gradle/libs.versions.toml" | head -n1)"
-  if [[ -z "$PIKO_LIB_VER" ]]; then
-    echo "ERROR: Could not determine piko-library version from libs.versions.toml" >&2
-    exit 1
+# 2. Build public crimera libraries into mavenLocal() when missing so CI and local builds
+#    do not fail on non-owner GitHub Packages tokens (404 on crimera/* packages).
+HAS_TOKEN=0
+if [[ -n "${GITHUB_TOKEN:-}" || -n "${GPR_KEY:-}" ]]; then
+  HAS_TOKEN=1
+fi
+
+BYTECODE_VER="$(sed -nE 's/.*crimera:morphe-bytecode:([^"]+)".*/\1/p' "$PIKO_DIR/patches/build.gradle.kts" | head -n1)"
+if [[ -z "$BYTECODE_VER" ]]; then
+  echo "ERROR: Could not determine morphe-bytecode version from patches/build.gradle.kts" >&2
+  exit 1
+fi
+
+M2_BYTECODE="$HOME/.m2/repository/crimera/morphe-bytecode/$BYTECODE_VER/morphe-bytecode-$BYTECODE_VER.jar"
+if [[ ! -f "$M2_BYTECODE" ]]; then
+  echo "==> Publishing crimera:morphe-bytecode:$BYTECODE_VER to mavenLocal..."
+  BC_DIR="$WORK_DIR/morphe-bytecode"
+  rm -rf "$BC_DIR"
+  git clone --depth 1 --branch "v${BYTECODE_VER}" \
+    https://github.com/crimera/morphe-bytecode.git "$BC_DIR"
+
+  if [[ "$HAS_TOKEN" == "1" ]]; then
+    cat > "$BC_DIR/settings.gradle.kts" <<'EOF'
+rootProject.name = "morphe-bytecode"
+
+dependencyResolutionManagement {
+    repositories {
+        mavenLocal()
+        mavenCentral()
+        google()
+        maven("https://jitpack.io") { name = "JitPack" }
+
+        val gprUser = providers.gradleProperty("gpr.user").orNull ?: System.getenv("GITHUB_ACTOR")
+        val gprKey = providers.gradleProperty("gpr.key").orNull ?: System.getenv("GITHUB_TOKEN")
+        maven {
+            name = "GitHubPackages"
+            url = uri("https://maven.pkg.github.com/MorpheApp/registry")
+            if (gprUser != null && gprKey != null) {
+                credentials {
+                    username = gprUser
+                    password = gprKey
+                }
+            }
+        }
+    }
+}
+EOF
+  else
+    cat > "$BC_DIR/settings.gradle.kts" <<'EOF'
+rootProject.name = "morphe-bytecode"
+
+dependencyResolutionManagement {
+    repositories {
+        mavenLocal()
+        mavenCentral()
+        google()
+        maven("https://jitpack.io") { name = "JitPack" }
+    }
+}
+EOF
+    python3 - "$BC_DIR" "$HOME/.m2/repository/app/morphe" <<'PY'
+import pathlib, re, sys
+
+bc_dir = pathlib.Path(sys.argv[1])
+m2_root = pathlib.Path(sys.argv[2])
+
+def latest(artifact: str, fallback: str) -> str:
+    d = m2_root / artifact
+    if not d.is_dir():
+        return fallback
+    vers = sorted(
+        (p.name for p in d.iterdir() if p.is_dir() and (p / f"{artifact}-{p.name}.pom").is_file()),
+        reverse=True,
+    )
+    return vers[0] if vers else fallback
+
+patcher_ver = latest("morphe-patcher", "2.8.2")
+patches_lib_ver = latest("morphe-patches-library", "2.3.3")
+print(f"    Local app.morphe versions (morphe-bytecode): patcher={patcher_ver}, patches-lib={patches_lib_ver}")
+
+bt_path = bc_dir / "build.gradle.kts"
+bt = bt_path.read_text(encoding="utf-8")
+bt = re.sub(r'api\("app\.morphe:morphe-patcher:[^"]+"\)', f'api("app.morphe:morphe-patcher:{patcher_ver}")', bt)
+bt = re.sub(r'api\("app\.morphe:morphe-patches-library:[^"]+"\)', f'api("app.morphe:morphe-patches-library:{patches_lib_ver}")', bt)
+bt_path.write_text(bt, encoding="utf-8")
+PY
   fi
 
-  M2_PIKO_PATCHES="$HOME/.m2/repository/app/crimera/piko-patches-library/$PIKO_LIB_VER/piko-patches-library-$PIKO_LIB_VER.jar"
-  M2_PIKO_EXT="$HOME/.m2/repository/app/crimera/piko-extension-library/$PIKO_LIB_VER/piko-extension-library-$PIKO_LIB_VER.aar"
+  (cd "$BC_DIR" && chmod +x gradlew && ./gradlew publishToMavenLocal --no-daemon)
+  rm -rf "$BC_DIR"
+else
+  echo "==> Found crimera:morphe-bytecode:$BYTECODE_VER in mavenLocal."
+fi
 
-  if [[ ! -f "$M2_PIKO_PATCHES" || ! -f "$M2_PIKO_EXT" ]]; then
-    PPL_DIR="$WORK_DIR/piko-patches-library"
-    rm -rf "$PPL_DIR"
-    git clone --depth 1 --branch "v${PIKO_LIB_VER}" \
-      https://github.com/crimera/piko-patches-library.git "$PPL_DIR"
-    if [[ -f "$ROOT_DIR/local.properties" ]]; then
-      cp -f "$ROOT_DIR/local.properties" "$PPL_DIR/local.properties"
-    fi
+PIKO_LIB_VER="$(sed -nE 's/^[[:space:]]*piko-library[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$PIKO_DIR/gradle/libs.versions.toml" | head -n1)"
+if [[ -z "$PIKO_LIB_VER" ]]; then
+  echo "ERROR: Could not determine piko-library version from libs.versions.toml" >&2
+  exit 1
+fi
 
+M2_PIKO_PATCHES="$HOME/.m2/repository/app/crimera/piko-patches-library/$PIKO_LIB_VER/piko-patches-library-$PIKO_LIB_VER.jar"
+M2_PIKO_EXT="$HOME/.m2/repository/app/crimera/piko-extension-library/$PIKO_LIB_VER/piko-extension-library-$PIKO_LIB_VER.aar"
+
+if [[ ! -f "$M2_PIKO_PATCHES" || ! -f "$M2_PIKO_EXT" ]]; then
+  echo "==> Publishing app.crimera:piko-patches-library:$PIKO_LIB_VER (+ :extension) to mavenLocal..."
+  PPL_DIR="$WORK_DIR/piko-patches-library"
+  rm -rf "$PPL_DIR"
+  git clone --depth 1 --branch "v${PIKO_LIB_VER}" \
+    https://github.com/crimera/piko-patches-library.git "$PPL_DIR"
+  if [[ -f "$ROOT_DIR/local.properties" ]]; then
+    cp -f "$ROOT_DIR/local.properties" "$PPL_DIR/local.properties"
+  fi
+
+  if [[ "$HAS_TOKEN" == "1" ]]; then
+    cat > "$PPL_DIR/settings.gradle.kts" <<'EOF'
+rootProject.name = "piko-patches-library"
+
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        google()
+        mavenCentral()
+    }
+}
+
+include(":extension")
+
+dependencyResolutionManagement {
+    repositories {
+        mavenLocal()
+        mavenCentral()
+        google()
+        maven("https://jitpack.io") { name = "JitPack" }
+
+        val gprUser = providers.gradleProperty("gpr.user").orNull ?: System.getenv("GITHUB_ACTOR")
+        val gprKey = providers.gradleProperty("gpr.key").orNull ?: System.getenv("GITHUB_TOKEN")
+        maven {
+            name = "GitHubPackages"
+            url = uri("https://maven.pkg.github.com/MorpheApp/registry")
+            if (gprUser != null && gprKey != null) {
+                credentials {
+                    username = gprUser
+                    password = gprKey
+                }
+            }
+        }
+    }
+}
+EOF
+  else
     cat > "$PPL_DIR/settings.gradle.kts" <<'EOF'
 rootProject.name = "piko-patches-library"
 
@@ -96,7 +224,7 @@ def latest(artifact: str, fallback: str) -> str:
 patcher_ver = latest("morphe-patcher", "2.8.2")
 patches_lib_ver = latest("morphe-patches-library", "2.3.3")
 ext_lib_ver = latest("morphe-extensions-library", "2.3.3")
-print(f"    Local app.morphe versions: patcher={patcher_ver}, patches-lib={patches_lib_ver}, ext-lib={ext_lib_ver}")
+print(f"    Local app.morphe versions (piko-patches-library): patcher={patcher_ver}, patches-lib={patches_lib_ver}, ext-lib={ext_lib_ver}")
 
 bt_path = ppl_dir / "build.gradle.kts"
 bt = bt_path.read_text(encoding="utf-8")
@@ -110,14 +238,16 @@ ebt = re.sub(r'compileOnly\("app\.morphe:morphe-extensions-library:[^"]+"\)', f'
 ebt = re.sub(r'testImplementation\("app\.morphe:morphe-extensions-library:[^"]+"\)', f'testImplementation("app.morphe:morphe-extensions-library:{ext_lib_ver}")', ebt)
 ebt_path.write_text(ebt, encoding="utf-8")
 PY
-
-    (cd "$PPL_DIR" && chmod +x gradlew && ./gradlew publishToMavenLocal :extension:publishToMavenLocal --no-daemon)
-    rm -rf "$PPL_DIR"
-  else
-    echo "==> Found app.crimera:piko-patches-library:$PIKO_LIB_VER in mavenLocal."
   fi
 
-  python3 - "$PIKO_DIR/settings.gradle.kts" <<'PY'
+  (cd "$PPL_DIR" && chmod +x gradlew && ./gradlew publishToMavenLocal :extension:publishToMavenLocal --no-daemon)
+  rm -rf "$PPL_DIR"
+else
+  echo "==> Found app.crimera:piko-patches-library:$PIKO_LIB_VER in mavenLocal."
+fi
+
+# Remove crimera/* GitHub Packages blocks; SettingsPlugin still registers mavenLocal, mavenCentral, google, jitpack, and MorpheApp/registry.
+python3 - "$PIKO_DIR/settings.gradle.kts" <<'PY'
 import pathlib, re, sys
 p = pathlib.Path(sys.argv[1])
 txt = p.read_text(encoding="utf-8")
@@ -132,7 +262,6 @@ if count != 1:
     raise SystemExit("Failed to rewrite dependencyResolutionManagement in settings.gradle.kts")
 p.write_text(updated, encoding="utf-8")
 PY
-fi
 
 # 3. Apply custom Lock Reels at 2x speed overlay
 python3 "$ROOT_DIR/scripts/apply_overlay.py" \

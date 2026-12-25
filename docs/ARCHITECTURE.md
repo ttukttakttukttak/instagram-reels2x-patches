@@ -9,6 +9,15 @@
 ## 1. 오버레이 빌드 파이프라인
 
 ```mermaid
+---
+config:
+  flowchart:
+    htmlLabels: false
+    padding: 20
+  themeVariables:
+    fontFamily: "'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif"
+    fontSize: "13px"
+---
 flowchart TD
     UP["crimera/piko v3.13.0<br/>shallow clone"] --> OV["apply_overlay.py<br/>파일 복사 + 앵커 수정"]
     SRC["overlay/<br/>ReelsSpeed.java<br/>LockReels2xSpeedPatch.kt<br/>단위 테스트 2종"] --> OV
@@ -20,13 +29,22 @@ flowchart TD
 
 * `scripts/apply_overlay.py`는 모든 앵커(삽입 위치)의 **정확한 1회 일치**를 검사합니다. 업스트림 리팩터링으로 코드가 바뀌면 조용히 패치가 누락되지 않고 즉시 오류로 실패합니다.
 * `v3.13.0`부터 `SettingsCategory.REELS`가 `SettingsStatus.reelsSection()`을 호출하도록 리팩터링되어, `SettingsStatus.java`의 `reelsSection()`에 `|| lockReels2xSpeed`를 주입합니다. (이전 태그 빌드 시 `SettingsCategory.java` 수정 폴백 포함)
-* 로컬 빌드에서 `GITHUB_TOKEN`/`GPR_KEY`가 없으면 `piko-patches-library`를 로컬 `~/.m2`에 퍼블리시한 뒤 `work/piko-patches-library`를 삭제해 `settings.gradle.kts`의 `includeBuild` AGP 버전 충돌을 피합니다.
+* `crimera/morphe-bytecode`와 `crimera/piko-patches-library`는 타 소유자 `GITHUB_TOKEN`으로 GitHub Packages 접근 시 404가 반환되므로, CI와 로컬 빌드 모두 공개 GitHub 태그에서 클론해 `~/.m2`(`mavenLocal()`)에 퍼블리시한 뒤 `work/` 클론을 삭제해 `includeBuild` AGP 버전 충돌을 피합니다.
 
 ---
 
 ## 2. 바이트코드 훅 구조 (`LockReels2xSpeedPatch.kt`)
 
 ```mermaid
+---
+config:
+  flowchart:
+    htmlLabels: false
+    padding: 20
+  themeVariables:
+    fontFamily: "'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif"
+    fontSize: "13px"
+---
 flowchart TD
     subgraph Target["Instagram 바이트코드"]
         SET["VideoPlayerController<br/>setPlaybackSpeed()"]
@@ -65,6 +83,12 @@ flowchart TD
 ## 3. 런타임 상태 머신 (`ReelsSpeed.java`)
 
 ```mermaid
+---
+config:
+  themeVariables:
+    fontFamily: "'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif"
+    fontSize: "13px"
+---
 stateDiagram-v2
     [*] --> Speed2x: 기본 2배속
     Speed2x --> Manual1x: 길게 누름 토글
@@ -90,6 +114,15 @@ stateDiagram-v2
 ## 4. GitHub Actions 워크플로 구조
 
 ```mermaid
+---
+config:
+  flowchart:
+    htmlLabels: false
+    padding: 20
+  themeVariables:
+    fontFamily: "'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif"
+    fontSize: "13px"
+---
 flowchart TD
     subgraph CI["ci.yml (검증)"]
         C1["push / PR (main)<br/>문서 paths-ignore"]
@@ -111,5 +144,5 @@ flowchart TD
     end
 ```
 
-* GitHub Actions의 `permissions: packages: read`가 설정되어 있으므로 CI와 릴리스 러너는 별도 우회 없이 GitHub Packages에서 `piko-patches-library`·`morphe-bytecode`·`morphe-patches-library`를 직접 내려받습니다.
+* GitHub Actions의 `permissions: packages: read`로 `MorpheApp/registry`(`app.morphe:*`)를 직접 내려받고, `crimera/morphe-bytecode`와 `crimera/piko-patches-library`는 공개 태그를 클론해 `mavenLocal()`로 빌드해 사용합니다.
 * `v3.13.0-r1`처럼 `-r<숫자>` 접미사가 붙은 태그를 푸시하면 업스트림 태그는 `v3.13.0`으로 매핑되고, 릴리스 태그와 산출물 파일명은 `v3.13.0-r1`로 생성됩니다.
