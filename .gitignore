@@ -1,0 +1,28 @@
+# Gradle & build artifacts
+.gradle/
+.kotlin/
+build/
+*/build/
+*/*/build/
+bin/
+*/bin/
+local.properties
+
+# Cloned upstream checkout & generated patch bundles (published via GitHub Releases)
+dist/
+work/
+
+# Secrets & signing keys
+morphe-signing.key
+*.jks
+*.keystore
+
+# Python cache
+__pycache__/
+*.pyc
+
+# IDE & OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
