@@ -52,23 +52,6 @@ jobs:
       packages: read
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Setup Java 21
-        uses: actions/setup-java@v6
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-
-      - name: Setup Gradle cache
-        uses: gradle/actions/setup-gradle@v6
-
-      - name: Setup Android SDK (API 36 & 37)
-        run: |
-          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "platforms;android-37.0"
-
       - name: Resolve version tags
         id: meta
         run: |
@@ -86,6 +69,89 @@ jobs:
           echo "piko_tag=$PIKO_TAG" >> "$GITHUB_OUTPUT"
           echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Check if release already exists
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          token = os.environ["GITHUB_TOKEN"]
+          repo = os.environ["REPO"]
+          release_tag = os.environ["RELEASE_TAG"].strip()
+          version = os.environ["VERSION"].strip()
+
+          headers = {
+              "Accept": "application/vnd.github+json",
+              "Authorization": f"Bearer {token}",
+              "User-Agent": "instagram-reels2x-patches-release-guard",
+          }
+
+          def api_get(url):
+              req = urllib.request.Request(url, headers=headers)
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  return json.loads(resp.read().decode("utf-8"))
+
+          # 1) Fast exact lookup for published release by tag
+          tag_url = f"https://api.github.com/repos/{repo}/releases/tags/{urllib.parse.quote(release_tag, safe='')}"
+          try:
+              existing = api_get(tag_url)
+              existing_tag = existing.get("tag_name", release_tag)
+              print(
+                  f"::error::Release '{existing_tag}' already exists in {repo}. "
+                  f"Use a different release_tag (e.g. {release_tag}-r1) or delete the existing release first."
+              )
+              sys.exit(1)
+          except urllib.error.HTTPError as e:
+              if e.code != 404:
+                  print(f"::error::Failed to check existing releases ({e.code}): {e}", file=sys.stderr)
+                  sys.exit(1)
+
+          # 2) Also check recent releases (including drafts and v-prefix variants)
+          try:
+              releases = api_get(f"https://api.github.com/repos/{repo}/releases?per_page=100")
+          except urllib.error.HTTPError as e:
+              print(f"::error::Failed to list releases ({e.code}): {e}", file=sys.stderr)
+              sys.exit(1)
+
+          for rel in releases:
+              tag = str(rel.get("tag_name") or "").strip()
+              if tag == release_tag or tag.lstrip("v") == version:
+                  is_draft = bool(rel.get("draft", False))
+                  print(
+                      f"::error::Release '{tag}' (version {version}, draft={is_draft}) already exists in {repo}. "
+                      f"Use a different release_tag (e.g. {release_tag}-r1) or delete the existing release first."
+                  )
+                  sys.exit(1)
+
+          print(f"No existing release found for '{release_tag}' (version {version}). Proceeding.")
+          PY
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Setup Android SDK (API 36 & 37)
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "platforms;android-37.0"
 
       - name: Build all-in-one .mpp bundle
         env:
