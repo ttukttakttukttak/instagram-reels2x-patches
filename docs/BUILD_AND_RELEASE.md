@@ -21,10 +21,11 @@
 
 ## GitHub Actions 자동 빌드 및 릴리스
 
-이 저장소에는 두 개의 GitHub Actions 워크플로가 포함되어 있습니다.
+이 저장소에는 세 개의 GitHub Actions 워크플로가 포함되어 있습니다.
 
-* [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — `main` 푸시·PR 시 스크립트 문법 검사, 오버레이 적용, 테스트, 린터, `.mpp` 빌드 검증
-* [`.github/workflows/release-allinone.yml`](../.github/workflows/release-allinone.yml) — 업스트림 태그 기반 올인원 `.mpp` 빌드 → 아티팩트 업로드 → GitHub Release 발행 → `patches-bundle.json` 자동 갱신
+* [`.github/workflows/auto-sync-upstream.yml`](../.github/workflows/auto-sync-upstream.yml) — 6시간마다(`27 */6 * * *` UTC) 업스트림 `crimera/piko`의 최신 정식 릴리스 태그(`^v\d+\.\d+\.\d+$`)를 조회하고, 새 버전이 감지되면 아래 릴리스 워크플로를 자동 실행 (수동 테스트 실행 가능; GitHub 정책상 저장소에 60일간 커밋·활동이 없으면 스케줄이 자동 일시 중지되므로 Actions 탭에서 재활성화 가능)
+* [`.github/workflows/release-allinone.yml`](../.github/workflows/release-allinone.yml) — `ci.yml` 선행 검증(`needs: ci`) 통과 후 업스트림 태그 기반 올인원 `.mpp` 빌드 → 아티팩트 업로드 → GitHub Release 발행(지원 Instagram 버전 자동 추출) → `patches-bundle.json` 자동 갱신
+* [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — `main` 푸시·PR 시 스크립트 문법 검사(`syntax-check`) 후 `patches-bundle.json` 버전 기준 오버레이 적용·테스트·린터·`.mpp` 빌드 검증 (`workflow_call` 호출 시에는 기본값으로 `syntax-check`만 수행해 중복 빌드 방지)
 
 사용 중인 주요 Action 버전: `actions/checkout@v7`, `actions/setup-java@v6`, `gradle/actions/setup-gradle@v6`, `actions/upload-artifact@v7`, `softprops/action-gh-release@v3`.
 

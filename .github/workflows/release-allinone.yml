@@ -1,6 +1,22 @@
 name: Build & Release All-in-One .mpp Bundle
 
 on:
+  workflow_call:
+    inputs:
+      piko_tag:
+        description: 'Upstream crimera/piko tag (e.g. v3.13.0)'
+        required: true
+        type: string
+      release_tag:
+        description: 'GitHub Release tag (defaults to piko_tag)'
+        required: false
+        type: string
+        default: ''
+      prerelease:
+        description: 'Mark GitHub Release as pre-release'
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       piko_tag:
@@ -20,12 +36,20 @@ on:
     tags:
       - 'v*'
 
-permissions:
-  contents: write
-  packages: read
-
 jobs:
+  ci:
+    name: CI Verify
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/ci.yml
+
   build-and-release:
+    name: Build & Release
+    needs: ci
+    permissions:
+      contents: write
+      packages: read
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -48,15 +72,15 @@ jobs:
       - name: Resolve version tags
         id: meta
         run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+            PIKO_TAG="$(echo "$RELEASE_TAG" | sed -E 's/-r[0-9]+$//')"
+          else
             PIKO_TAG="${{ inputs.piko_tag }}"
             RELEASE_TAG="${{ inputs.release_tag }}"
             if [[ -z "$RELEASE_TAG" ]]; then
               RELEASE_TAG="$PIKO_TAG"
             fi
-          else
-            RELEASE_TAG="${GITHUB_REF_NAME}"
-            PIKO_TAG="$(echo "$RELEASE_TAG" | sed -E 's/-r[0-9]+$//')"
           fi
           VERSION="${RELEASE_TAG#v}"
           echo "piko_tag=$PIKO_TAG" >> "$GITHUB_OUTPUT"
@@ -87,10 +111,22 @@ jobs:
           MPP_NAME="$(basename "$MPP_PATH")"
           SHA256="$(sha256sum "$MPP_PATH" | awk '{print $1}')"
           CREATED_AT="$(date -u +%Y-%m-%dT%H:%M:%S)"
+          IG_VERSION="$(python3 - <<'PY'
+          import pathlib, re
+          p = pathlib.Path("work/piko/patches/src/main/kotlin/app/crimera/patches/instagram/utils/Constants.kt")
+          ver = "458.0.0.58.163"
+          if p.is_file():
+              m = re.search(r'version\s*=\s*"([^"]+)"', p.read_text(encoding="utf-8"))
+              if m:
+                  ver = m.group(1)
+          print(ver)
+          PY
+          )"
           echo "mpp_path=$MPP_PATH" >> "$GITHUB_OUTPUT"
           echo "mpp_name=$MPP_NAME" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
           echo "created_at=$CREATED_AT" >> "$GITHUB_OUTPUT"
+          echo "ig_version=$IG_VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v7
@@ -114,7 +150,7 @@ jobs:
             - Includes all upstream Instagram, Twitter, and NewX patches from **crimera/piko `${{ steps.meta.outputs.piko_tag }}`** intact.
 
             ### Supported Instagram version (`${{ steps.meta.outputs.piko_tag }}`)
-            - `com.instagram.android` **`458.0.0.58.163`** (APKM, `minSdk 28`, `arm64-v8a`, versionCode `386421780`)
+            - `com.instagram.android` **`${{ steps.asset.outputs.ig_version }}`** (APKM, `minSdk 28`, `arm64-v8a`)
 
             ### Checksum (SHA-256)
             ```
@@ -134,6 +170,12 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
           REPO: ${{ github.repository }}
         run: |
+          if [[ -z "$DEFAULT_BRANCH" ]]; then
+            DEFAULT_BRANCH="$(git remote show origin | sed -n '/HEAD branch/s/.*: //p')"
+          fi
+          if [[ -z "$DEFAULT_BRANCH" ]]; then
+            DEFAULT_BRANCH="main"
+          fi
           git fetch origin "$DEFAULT_BRANCH"
           git checkout -B "$DEFAULT_BRANCH" "origin/$DEFAULT_BRANCH"
           python3 - <<'PY'

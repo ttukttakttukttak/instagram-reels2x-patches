@@ -130,16 +130,22 @@ flowchart TD
     end
 
     subgraph REL["&nbsp;&nbsp;release-allinone.yml&nbsp;&nbsp;"]
+        R0["&nbsp;&nbsp;auto-sync-upstream&nbsp;&nbsp;<br/>&nbsp;&nbsp;6시간 cron 감지&nbsp;&nbsp;"]
         R1["&nbsp;&nbsp;수동 실행 / v* 태그&nbsp;&nbsp;"]
+        R1C["&nbsp;&nbsp;ci.yml (workflow_call)&nbsp;&nbsp;<br/>&nbsp;&nbsp;문법 검사 선행 통과&nbsp;&nbsp;"]
         R2["&nbsp;&nbsp;태그 해석&nbsp;&nbsp;<br/>&nbsp;&nbsp;-rN 접미사 분리&nbsp;&nbsp;"]
         R3["&nbsp;&nbsp;Java 21 / Gradle&nbsp;&nbsp;<br/>&nbsp;&nbsp;Android SDK 36·37&nbsp;&nbsp;"]
         R4["&nbsp;&nbsp;build-allinone.sh&nbsp;&nbsp;<br/>&nbsp;&nbsp;토큰 + mavenLocal&nbsp;&nbsp;"]
         R5["&nbsp;&nbsp;SHA-256 · Artifact&nbsp;&nbsp;"]
         R6["&nbsp;&nbsp;GitHub Release 발행&nbsp;&nbsp;"]
         R7["&nbsp;&nbsp;patches-bundle.json&nbsp;&nbsp;<br/>&nbsp;&nbsp;자동 갱신 [skip ci]&nbsp;&nbsp;"]
-        R1 --> R2 --> R3 --> R4 --> R5 --> R6 --> R7
+        R0 --> R1C
+        R1 --> R1C
+        R1C --> R2 --> R3 --> R4 --> R5 --> R6 --> R7
     end
 ```
 
+* **업스트림 자동 감지 (`auto-sync-upstream.yml`):** 6시간마다(`27 */6 * * *` UTC) `crimera/piko` 최신 정식 릴리스 태그(`^v\d+\.\d+\.\d+$`)를 조회해, 내 저장소 Releases에 해당 태그나 `-r*` 리비전 태그가 없으면 `release-allinone.yml`(`workflow_call`)을 자동 호출합니다.
+* **CI 선행 검증 (`workflow_call` + `needs: ci`):** `release-allinone.yml`은 먼저 `ci.yml`을 재사용 워크플로로 실행해 문법 검사(`syntax-check`)를 통과한 뒤에만 `build-and-release` Job(Java/Android SDK 세팅 및 전체 빌드)을 시작해 중복 빌드를 피합니다.
 * GitHub Actions의 `permissions: packages: read`로 `MorpheApp/registry`(`app.morphe:*`)를 직접 내려받고, `crimera/morphe-bytecode`와 `crimera/piko-patches-library`는 공개 태그를 클론해 `mavenLocal()`로 빌드해 사용합니다.
 * `v3.13.0-r1`처럼 `-r<숫자>` 접미사가 붙은 태그를 푸시하면 업스트림 태그는 `v3.13.0`으로 매핑되고, 릴리스 태그와 산출물 파일명은 `v3.13.0-r1`로 생성됩니다.
